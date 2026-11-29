@@ -1,12 +1,11 @@
 'use client';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CloudUpload, FileImage, FileText, CheckCircle2, AlertCircle,
-  Wand2, ChevronRight, Loader2, X, Eye, Plus, Files,
-} from 'lucide-react';
+  Wand2, ChevronRight, Loader2, X, Eye, Plus, Files, Camera } from 'lucide-react';
 import { ocrApi } from '@/lib/api';
 import { usePaperStore } from '@/store/paperStore';
 import { useSourcePagesStore } from '@/store/sourcePagesStore';
@@ -247,6 +246,13 @@ export default function UploadPage() {
 
   // multiple:true makes react-dropzone add the `multiple` attribute to the
   // hidden <input type="file">, which is what the OS file picker reads.
+  // Phones and tablets: no drag and drop, so use plain wording and offer the camera directly
+  const [isTouch, setIsTouch] = useState(false);
+  useEffect(() => {
+    setIsTouch(typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+  }, []);
+  const cameraRef = useRef<HTMLInputElement>(null);
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
@@ -289,7 +295,7 @@ export default function UploadPage() {
   // ─── render ─────────────────────────────────────────────────────────────
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto overflow-x-hidden">
       <div className="mb-6">
         <h1 className="text-2xl font-bold mb-1">Upload &amp; OCR</h1>
         <p className="text-muted-foreground text-sm">
@@ -364,6 +370,26 @@ export default function UploadPage() {
           <Card>
             <CardContent className="p-4 space-y-4">
 
+              {isTouch && !isLimitReached && (
+                <>
+                  <input
+                    ref={cameraRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={e => {
+                      const picked = Array.from(e.target.files || []);
+                      if (picked.length) onDrop(picked);
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button type="button" className="btn-gradient w-full h-12 gap-2 text-[15px]" disabled={isProcessing} onClick={() => cameraRef.current?.click()}>
+                    <Camera className="w-5 h-5" /> Take a photo of your paper
+                  </Button>
+                </>
+              )}
+
               {/* Drop zone — always visible so user can keep adding files */}
               <div
                 {...(isLimitReached ? {} : getRootProps())}
@@ -376,18 +402,19 @@ export default function UploadPage() {
               >
                 <input {...(isLimitReached ? { disabled: true } : getInputProps())} />
                 <div className="flex flex-col items-center gap-3">
-                  <CloudUpload className="w-12 h-12 text-primary/60" />
+                  {!(isTouch && hasFiles) && <CloudUpload className="w-12 h-12 text-primary/60" />}
                   <div className="text-center">
                     <p className="font-semibold text-foreground">
                       {isDragActive ? 'Drop them here!'
+                        : isTouch   ? (hasFiles ? 'Tap to add more files' : 'Or choose photos or a PDF from your phone')
                         : hasFiles  ? 'Drop more files or click to add'
                                     : 'Drop files here or click to browse'}
                     </p>
-                    <p className="text-sm text-muted-foreground mt-1">
+                    <p className={cn('text-sm text-muted-foreground mt-1', isTouch && hasFiles && 'hidden')}>
                       {planLabel} plan: up to {MAX_FILES} source{MAX_FILES > 1 ? 's' : ''} · PDF max {MAX_PDF_MB}MB · Images max 50MB
                     </p>
                   </div>
-                  <div className="flex gap-2 flex-wrap justify-center">
+                  <div className={cn('flex gap-2 flex-wrap justify-center', isTouch && hasFiles && 'hidden')}>
                     {['JPG', 'PNG', 'PDF', 'TIFF', 'HEIC'].map(fmt => (
                       <span key={fmt} className="text-[11px] font-semibold px-2 py-0.5 bg-muted border border-border rounded-md text-muted-foreground">
                         {fmt}
@@ -583,9 +610,10 @@ export default function UploadPage() {
               {result && (
                 <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="mt-3">
                   <Card className={cn('border', result.filesFailed > 0 ? 'border-yellow-500/30 bg-yellow-500/5' : 'border-green-500/30 bg-green-500/5')}>
-                    <CardContent className="p-4 flex items-center gap-4">
+                    <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+                      <div className="flex items-start gap-3 flex-1 min-w-0">
                       <CheckCircle2 className={cn('w-8 h-8 flex-shrink-0', result.filesFailed > 0 ? 'text-yellow-400' : 'text-green-400')} />
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-0">
                         <p className={cn('font-semibold text-[14px]', result.filesFailed > 0 ? 'text-yellow-400' : 'text-green-400')}>
                           {result.filesFailed > 0 ? 'Partially Complete' : 'Processing Complete!'}
                         </p>
@@ -621,12 +649,13 @@ export default function UploadPage() {
                           </div>
                         )}
                       </div>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => router.push('/dashboard/builder')} className="gap-1.5">
+                      </div>
+                      <div className="flex gap-2 w-full sm:w-auto">
+                        <Button size="sm" variant="outline" onClick={() => router.push('/dashboard/builder')} className="hidden sm:inline-flex gap-1.5">
                           <Eye className="w-3.5 h-3.5" /> Preview
                         </Button>
-                        <Button size="sm" className="btn-gradient gap-1.5" onClick={() => router.push('/dashboard/builder')}>
-                          Open Builder <ChevronRight className="w-3.5 h-3.5" />
+                        <Button size="sm" className="btn-gradient gap-1.5 flex-1 sm:flex-none h-11 sm:h-9 text-[14px] sm:text-[13px]" onClick={() => router.push('/dashboard/builder')}>
+                          Review &amp; edit questions <ChevronRight className="w-3.5 h-3.5" />
                         </Button>
                       </div>
                     </CardContent>

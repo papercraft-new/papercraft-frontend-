@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { usePaperStore } from '@/store/paperStore';
 import { useAuthStore } from '@/store/authStore';
 import { papersApi } from '@/lib/api';
-import { PaperPreview } from '@/components/preview/PaperPreview';
+import { FitPaperFrame } from '@/components/preview/FitPaperFrame';
 import { ExamDetailsModal } from '@/components/builder/ExamDetailsModal';
 import { ImageAttachments } from '@/components/builder/ImageAttachments';
 import { TableEditor } from '@/components/builder/TableEditor';
@@ -413,9 +413,10 @@ const [tempPaperName, setTempPaperName] = useState('');
             flexShrink: 0,
           }}
           placeholder="Paper title..."
+          className="builder-title"
         />
-        <div style={{ width: '1px', height: '24px', background: 'hsl(217 33% 22%)', flexShrink: 0 }} />
-        <div style={{ flex: 1, overflow: 'hidden' }}>
+        <div className="builder-divider" style={{ width: '1px', height: '24px', background: 'hsl(217 33% 22%)', flexShrink: 0 }} />
+        <div className="builder-stepbar" style={{ flex: 1, overflow: 'hidden' }}>
           <StepBar current={currentStep} completedUpTo={completedUpTo} onStepClick={handleStepClick} />
         </div>
         <div className="builder-actions" style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
@@ -435,6 +436,32 @@ const [tempPaperName, setTempPaperName] = useState('');
           >
             {getTotalMarks()}M · {getQuestionCount()}Q
           </span>
+        </div>
+      </div>
+
+      <style>{`
+        .builder-stepline{display:none}
+        @media (max-width:767px){
+          .builder-stepline{display:block}
+          .builder-stepbar,.builder-divider{display:none !important}
+          .builder-topbar input.builder-title{width:auto !important;flex:1 1 0 !important;min-width:0 !important;font-size:14px !important}
+          .mcq-options-grid{grid-template-columns:1fr !important}
+          .sec-header .sec-actions-row{flex-wrap:wrap !important;justify-content:flex-start !important}
+          .builder-preview-area{padding:8px !important}
+          .builder-edit-scroll{overflow-x:hidden !important}
+        }
+      `}</style>
+      <div className="builder-stepline" style={{ background: headerBg, borderBottom: border, padding: '8px 14px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '12px' }}>
+          <span style={{ color: '#f1f5f9', fontWeight: 700 }}>
+            {STEPS[Math.max(0, STEPS.findIndex(st => st.id === currentStep))].icon} {STEPS[Math.max(0, STEPS.findIndex(st => st.id === currentStep))].label}
+          </span>
+          <span style={{ color: '#64748b' }}>
+            Step {Math.max(0, STEPS.findIndex(st => st.id === currentStep)) + 1} of {STEPS.length}
+          </span>
+        </div>
+        <div style={{ height: '4px', background: 'hsl(217 33% 22%)', borderRadius: '2px', marginTop: '6px' }}>
+          <div style={{ height: '100%', width: `${((Math.max(0, STEPS.findIndex(st => st.id === currentStep)) + 1) / STEPS.length) * 100}%`, background: 'linear-gradient(90deg,#2563eb,#06b6d4)', borderRadius: '2px', transition: 'width 0.2s' }} />
         </div>
       </div>
 
@@ -488,6 +515,7 @@ const [tempPaperName, setTempPaperName] = useState('');
         )}
 
         {currentStep === 'template' && (
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ flex: 1, overflowY: 'auto', padding: '24px 16px' }}>
             {/* Header */}
             <div style={{ textAlign: 'center', marginBottom: '28px' }}>
@@ -680,11 +708,13 @@ const [tempPaperName, setTempPaperName] = useState('');
               })}
             </div>
 
-            {/* Bottom action buttons */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <button style={btn('ghost')} onClick={goPrev}>← Back</button>
+          </div>
+
+            {/* Bottom action bar: always visible, no scrolling needed to continue */}
+            <div style={{ padding: '10px 14px calc(10px + env(safe-area-inset-bottom, 0px))', borderTop: border, display: 'flex', justifyContent: 'space-between', gap: '10px', background: headerBg, flexShrink: 0 }}>
+              <button style={{ ...btn('ghost'), minHeight: '44px' }} onClick={goPrev}>← Back</button>
               <button
-                style={btn('primary')}
+                style={{ ...btn('primary'), minHeight: '44px', flex: 1, maxWidth: '320px' }}
                 onClick={() => advanceTo('edit', 2)}
               >
                 Continue with {templateId === 'tpl_classic' ? 'Classic' : templateId === 'tpl_worksheet' ? 'Worksheet' : templateId === 'tpl_professional' ? 'Professional' : 'Basic'} →
@@ -726,7 +756,7 @@ const [tempPaperName, setTempPaperName] = useState('');
                 </button>
               </div>
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
+            <div className="builder-edit-scroll" style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
               {sections.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
                   <div style={{ fontSize: '2rem', marginBottom: '12px' }}>📝</div>
@@ -831,14 +861,8 @@ const [tempPaperName, setTempPaperName] = useState('');
                 </button>
               </div>
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', background: '#d1d5db', padding: '16px' }}>
-              <div style={{ maxWidth: '800px', margin: '0 auto', boxShadow: '0 4px 20px rgba(0,0,0,0.3)', borderRadius: '6px', overflow: 'hidden' }}>
-                <iframe
-                  srcDoc={buildHtml(templateId)}
-                  style={{ width: '100%', minHeight: '800px', border: 'none', background: '#fff', display: 'block' }}
-                  title="Paper Preview"
-                />
-              </div>
+            <div className="builder-preview-area" style={{ flex: 1, overflowY: 'auto', background: '#d1d5db', padding: '16px' }}>
+              <FitPaperFrame html={buildHtml(templateId)} />
             </div>
             <div
               style={{
@@ -867,11 +891,29 @@ const [tempPaperName, setTempPaperName] = useState('');
               <h2 style={{ color: '#f1f5f9', fontSize: '22px', fontWeight: 700, marginBottom: '8px' }}>
                 Paper Saved!
               </h2>
-              <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '28px', lineHeight: '1.6' }}>
-                Your question paper has been saved successfully.
-                <br />
-                Export it or go back to make changes.
+              <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '22px', lineHeight: '1.6' }}>
+                Your question paper is ready. Download it now.
               </p>
+
+              {/* 1. The goal: get the file */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
+                <button
+                  style={{ ...btn('primary'), width: '100%', minHeight: '50px', fontSize: '15px', fontWeight: 800 }}
+                  onClick={handleExportPdf}
+                  disabled={isExporting}
+                >
+                  {isExporting ? '⏳ Preparing…' : isMobile ? '⬇️ Download PDF' : '🖨️ Export PDF'}
+                </button>
+                <button
+                  style={{ ...btn('default'), width: '100%', minHeight: '46px', fontSize: '14px' }}
+                  onClick={handleExportDocx}
+                  disabled={isExporting}
+                >
+                  📄 Download Word (DOCX)
+                </button>
+              </div>
+
+              {/* 2. Next step: online test */}
               {paperId && (
                 <div style={{ marginBottom: '18px' }}>
                   <button
@@ -913,17 +955,13 @@ const [tempPaperName, setTempPaperName] = useState('');
                   </button>
                 </div>
               )}
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button style={btn('default')} onClick={handleExportDocx} disabled={isExporting}>
-                  📄 Download DOCX
-                </button>
-                <button style={btn('default')} onClick={handleExportPdf} disabled={isExporting}>
-                  {isMobile ? '⬇️ Download' : '🖨️Export PDF'}
-                </button>
-                <button style={btn('primary')} onClick={() => setCurrentStep('preview')}>
+
+              {/* 3. Everything else */}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button style={{ ...btn('ghost'), flex: 1, minHeight: '44px' }} onClick={() => setCurrentStep('preview')}>
                   👁 Back to Preview
                 </button>
-                <button style={btn('ghost')} onClick={() => router.push('/dashboard')}>
+                <button style={{ ...btn('ghost'), flex: 1, minHeight: '44px' }} onClick={() => router.push('/dashboard')}>
                   ← Dashboard
                 </button>
               </div>
@@ -954,7 +992,9 @@ const [tempPaperName, setTempPaperName] = useState('');
   >
     <div
       style={{
-        width: '420px',
+        width: 'min(420px, calc(100vw - 32px))',
+        maxHeight: 'calc(100dvh - 32px)',
+        overflowY: 'auto',
         background: 'hsl(222 41% 12%)',
         border: '1px solid hsl(217 33% 18%)',
         borderRadius: '16px',
@@ -1268,7 +1308,7 @@ const displayText = cleanedQuestionText || question.text;
       {/* ── Q META ROW: wraps on mobile ── */}
       <div className="q-meta-row" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
         {/* Left: Q number + type + difficulty */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0 }}>
           <span style={{
             fontSize: '11px', fontWeight: 700, color: '#60a5fa',
             background: 'rgba(59,130,246,0.1)', padding: '2px 8px',
@@ -1279,10 +1319,10 @@ const displayText = cleanedQuestionText || question.text;
           <select
             value={question.type}
             onChange={e => onUpdate({ type: e.target.value as Question['type'] })}
-            style={{ ...inputStyle, cursor: 'pointer', flex: 1, minWidth: 0 }}
+            style={{ ...inputStyle, cursor: 'pointer', flex: '1 1 130px', minWidth: 0 }}
           >
             {QUESTION_TYPES.map(t => (
-              <option key={t} value={t}>{t.replace('_', ' ')}</option>
+              <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
             ))}
           </select>
           <select
@@ -1356,7 +1396,7 @@ const displayText = cleanedQuestionText || question.text;
           >
             Options
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div className="mcq-options-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             {displayOptions.map((opt, i) => (
               <div
                 key={`${opt.label}-${i}`}
@@ -1368,6 +1408,7 @@ const displayText = cleanedQuestionText || question.text;
                   border,
                   borderRadius: '8px',
                   padding: '6px 10px',
+                  minWidth: 0,
                 }}
               >
                 {/* Correct answer (used by online tests; never printed) */}
@@ -1418,6 +1459,7 @@ const displayText = cleanedQuestionText || question.text;
                   placeholder={`Option ${opt.label.toUpperCase()}...`}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     background: 'transparent',
                     border: 'none',
                     outline: 'none',

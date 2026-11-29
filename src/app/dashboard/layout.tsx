@@ -22,7 +22,7 @@ const NAV_ITEMS = [
   { href: '/dashboard/admin', label: '🛡️ Admin Dashboard', section: 'Admin', adminOnly: true },
 ];
 
-const ADMIN_EMAIL = 'admin@papercraft.ai';
+const ADMIN_EMAILS = ['admin@papercraft.ai', 'papercraft271@gmail.com'];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -39,7 +39,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [token]);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isAdmin = user?.email === ADMIN_EMAIL && user?.role === 'ADMIN';
+  const isAdmin =
+  ADMIN_EMAILS.includes(user?.email?.toLowerCase() ?? '') &&
+  (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN');
 
  const [hydrated, setHydrated] = useState(false);
 
@@ -331,8 +333,9 @@ if (!hydrated) return null;
           </div>
 
           {/* Current page name */}
-          <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>
-            {NAV_ITEMS.find(item => item.href === pathname)?.label || ''}
+          <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto', minWidth: 0, maxWidth: '48vw', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {NAV_ITEMS.filter(item => pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')))
+              .sort((a, b) => b.href.length - a.href.length)[0]?.label || ''}
           </span>
         </div>
 

@@ -53,7 +53,7 @@ export default function DashboardPage() {
     <div style={{ padding: '1.5rem', maxWidth: '1200px', margin: '0 auto' }}>
 
       {/* HEADER */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '2rem' } as React.CSSProperties}>
+      <div className="overview-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '2rem' } as React.CSSProperties}>
         <div>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#f1f5f9', marginBottom: '4px' }}>
             {greeting}, {firstName}! 👋
@@ -62,7 +62,7 @@ export default function DashboardPage() {
             
           </p>
         </div>
-        <Link href="/dashboard/builder">
+        <Link href="/dashboard/upload">
           <button style={{
             background: 'linear-gradient(135deg, #2563eb, #06b6d4)',
             color: '#fff',
@@ -144,7 +144,7 @@ export default function DashboardPage() {
                 <div style={{ color: '#64748b', fontSize: '12px', marginBottom: '16px' }}>
                   Create your first question paper to get started.
                 </div>
-                <Link href="/dashboard/builder">
+                <Link href="/dashboard/upload">
                   <button style={{
                     background: 'linear-gradient(135deg, #2563eb, #06b6d4)',
                     color: '#fff',
