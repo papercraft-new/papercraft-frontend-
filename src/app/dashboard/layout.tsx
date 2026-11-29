@@ -22,7 +22,7 @@ const NAV_ITEMS = [
   { href: '/dashboard/admin', label: '🛡️ Admin Dashboard', section: 'Admin', adminOnly: true },
 ];
 
-const ADMIN_EMAILS = ['admin@papercraft.ai', 'papercraft271@gmail.com'];
+const ADMIN_EMAIL = 'admin@papercraft.ai';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -39,9 +39,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [token]);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isAdmin =
-  ADMIN_EMAILS.includes(user?.email?.toLowerCase() ?? '') &&
-  (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN');
+  const isAdmin = user?.email === ADMIN_EMAIL && user?.role === 'ADMIN';
 
  const [hydrated, setHydrated] = useState(false);
 
@@ -229,7 +227,7 @@ if (!hydrated) return null;
   );
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: 'hsl(222 47% 7%)', overflow: 'hidden' }}>
+    <div className="dash-shell" style={{ display: 'flex', background: 'hsl(222 47% 7%)', overflow: 'hidden' }}>
 
       {/* ── DESKTOP SIDEBAR (hidden on mobile) ── */}
       <aside style={{
@@ -347,6 +345,9 @@ if (!hydrated) return null;
 
       {/* ── RESPONSIVE STYLES ── */}
       <style>{`
+        /* The dashboard fills the visible screen (dvh excludes the phone browser's address bar) */
+        .dash-shell { height: 100vh; }
+        @supports (height: 100dvh) { .dash-shell { height: 100dvh; } }
         /* Desktop: show sidebar, hide mobile topbar */
         @media (min-width: 768px) {
           .desktop-sidebar { display: flex !important; }

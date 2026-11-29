@@ -1,4 +1,5 @@
 'use client';
+import { track } from '@/lib/track';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter } from 'next/navigation';
@@ -140,6 +141,7 @@ export default function UploadPage() {
         }));
       }
 
+      track('upload_done', { meta: { questions: data.questionsFound, failed: data.filesFailed ?? 0 } });
       setResult({
         questionsFound: data.questionsFound,
         sectionsFound:  data.sectionsFound,
@@ -179,6 +181,7 @@ export default function UploadPage() {
   };
 
   const processFiles = async (files: File[]) => {
+    track('upload_started', { meta: { files: files.length } });
     setFileItems(files.map(f => ({ file: f, status: 'processing' })));
     await simulateProgress(async () => {
       if (files.length === 1) {

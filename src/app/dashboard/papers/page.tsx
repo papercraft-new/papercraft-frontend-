@@ -6,6 +6,7 @@ import { papersApi } from '@/lib/api';
 import { usePaperStore } from '@/store/paperStore';
 import toast from 'react-hot-toast';
 import { downloadHtmlAsPdf } from '@/lib/pdfExport';
+import { track } from '@/lib/track';
 import { buildPaperHtml } from '@/lib/paperRenderer';
 import { PublishTestModal } from '@/components/tests/PublishTestModal';
 import type { RenderExamDetails } from '@/lib/paperRenderer';
@@ -182,12 +183,14 @@ const handleExportPdf = async (paper: Record<string, unknown>) => {
     if (isMobile) {
       await downloadHtmlAsPdf(fullHtml, `${paperTitle.replace(/[^a-z0-9]/gi,'_').toLowerCase()}.pdf`);
       toast.success(`${paperTitle} — PDF downloaded!`, { id: 'pdf-'+paper.id, duration: 4000 });
+      track('export_pdf', { paperId: paper.id as string });
     } else {
       const pw = window.open('', '_blank');
       if (!pw) { toast.error('Popup blocked.', { id: 'pdf-'+paper.id }); return; }
       pw.document.write(fullHtml); pw.document.close(); pw.focus();
       setTimeout(() => { pw.print(); pw.close(); }, 600);
       toast.success(`${paperTitle} — PDF ready!`, { id: 'pdf-'+paper.id });
+      track('export_pdf', { paperId: paper.id as string });
     }
   } catch {
     toast.error('PDF export failed.', { id: 'pdf-'+paper.id });

@@ -15,11 +15,28 @@ import { AddQuestionModal } from '@/components/builder/AddQuestionModal';
 import toast from 'react-hot-toast';
 import { PublishTestModal } from '@/components/tests/PublishTestModal';
 import { downloadHtmlAsPdf } from '@/lib/pdfExport';
+import { track } from '@/lib/track';
 import { buildPaperHtml, normalizeOptions, splitOptions } from '@/lib/paperRenderer';
 import type { MCQOption } from '@/lib/paperRenderer';
 import type { Section, Question } from '@/store/paperStore';
 const isMobile = typeof navigator !== 'undefined' &&
   /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+// ─────────────────────────────────────────
+// NARROW SCREEN (phones): compact question cards
+// ─────────────────────────────────────────
+
+function useNarrow() {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
 
 // ─────────────────────────────────────────
 // STEP DEFINITIONS
@@ -165,6 +182,15 @@ export default function BuilderPage() {
   const [showPublishTest, setShowPublishTest] = useState(false);
 const [tempPaperName, setTempPaperName] = useState('');
 
+  // Funnel tracking: the teacher reached the editor with questions loaded (once per visit)
+  const openedTracked = React.useRef(false);
+  useEffect(() => {
+    if (!openedTracked.current && sections.length > 0) {
+      openedTracked.current = true;
+      track('builder_opened', { meta: { questions: sections.reduce((n, sec) => n + sec.questions.length, 0) } });
+    }
+  }, [sections]);
+
   useEffect(() => {
     if (currentStep === 'upload' && sections.length > 0 && getQuestionCount() > 0) {
       advanceTo('template', 1);
@@ -288,6 +314,7 @@ const [tempPaperName, setTempPaperName] = useState('');
       // Mobile: generate a real PDF client-side and download it
       await downloadHtmlAsPdf(fullHtml, `${(title || 'question_paper').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.pdf`);
       toast.success('PDF downloaded!');
+      track('export_pdf', { paperId });
     } else {
       // Desktop: open in new window and print
       const w = window.open('', '_blank');
@@ -302,6 +329,7 @@ const [tempPaperName, setTempPaperName] = useState('');
         w.print();
         w.close();
         toast.success('Print dialog opened!');
+        track('export_pdf', { paperId });
       }, 600);
     }
   } catch {
@@ -385,7 +413,7 @@ const [tempPaperName, setTempPaperName] = useState('');
     });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'hsl(222 47% 7%)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflow: 'hidden', background: 'hsl(222 47% 7%)' }}>
       <div
         className="builder-topbar"
         style={{
@@ -449,6 +477,12 @@ const [tempPaperName, setTempPaperName] = useState('');
           .sec-header .sec-actions-row{flex-wrap:wrap !important;justify-content:flex-start !important}
           .builder-preview-area{padding:8px !important}
           .builder-edit-scroll{overflow-x:hidden !important}
+          .q-attach-row{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;margin-top:6px}
+          .q-attach-row > div{margin-top:0 !important}
+          .q-editor textarea,.q-editor input[type=text],.q-editor input[type=number],.q-editor select{font-size:16px !important}
+          .q-meta-row select,.q-meta-row input,.q-meta-row button{min-height:40px}
+          .q-meta-row input[type=number]{width:56px !important}
+          .q-attach-row button{min-height:40px}
         }
       `}</style>
       <div className="builder-stepline" style={{ background: headerBg, borderBottom: border, padding: '8px 14px', flexShrink: 0 }}>
@@ -715,7 +749,7 @@ const [tempPaperName, setTempPaperName] = useState('');
               <button style={{ ...btn('ghost'), minHeight: '44px' }} onClick={goPrev}>← Back</button>
               <button
                 style={{ ...btn('primary'), minHeight: '44px', flex: 1, maxWidth: '320px' }}
-                onClick={() => advanceTo('edit', 2)}
+                onClick={() => { track('template_continued', { meta: { template: templateId } }); advanceTo('edit', 2); }}
               >
                 Continue with {templateId === 'tpl_classic' ? 'Classic' : templateId === 'tpl_worksheet' ? 'Worksheet' : templateId === 'tpl_professional' ? 'Professional' : 'Basic'} →
               </button>
@@ -766,9 +800,10 @@ const [tempPaperName, setTempPaperName] = useState('');
                   </button>
                 </div>
               ) : (
-                sections.map(section => (
+                sections.map((section, sectionIdx) => (
                   <SectionEditor
                     key={section.id}
+                    firstSection={sectionIdx === 0}
                     section={section}
                     isExpanded={!expandedSections.has(section.id)}
                     onToggle={() => toggleSection(section.id)}
@@ -1101,6 +1136,7 @@ const [tempPaperName, setTempPaperName] = useState('');
 // ─────────────────────────────────────────
 
 interface SectionEditorProps {
+  firstSection?: boolean;
   section: Section;
   isExpanded: boolean;
   onToggle: () => void;
@@ -1120,6 +1156,7 @@ function SectionEditor({
   onAddQuestion,
   onUpdateQuestion,
   onDeleteQuestion,
+  firstSection,
 }: SectionEditorProps) {
   const border = '1px solid hsl(217 33% 18%)';
   return (
@@ -1238,9 +1275,10 @@ function SectionEditor({
               <span style={{ color: '#60a5fa', cursor: 'pointer' }} onClick={onAddQuestion}>Add one →</span>
             </div>
           ) : (
-            section.questions.map(q => (
+            section.questions.map((q, qIdx) => (
               <QuestionEditor
                 key={q.id}
+                defaultOpen={(firstSection && qIdx === 0) || !(q.text || '').trim()}
                 question={q}
                 onUpdate={u => onUpdateQuestion(q.id, u)}
                 onDelete={() => onDeleteQuestion(q.id)}
@@ -1258,6 +1296,7 @@ function SectionEditor({
 // ─────────────────────────────────────────
 
 interface QuestionEditorProps {
+  defaultOpen?: boolean;
   question: Question;
   onUpdate: (u: Partial<Question>) => void;
   onDelete: () => void;
@@ -1274,7 +1313,10 @@ const QUESTION_TYPES: Array<Question['type']> = [
   'DIAGRAM',
 ];
 
-function QuestionEditor({ question, onUpdate, onDelete }: QuestionEditorProps) {
+function QuestionEditor({ question, onUpdate, onDelete, defaultOpen = true }: QuestionEditorProps) {
+  const narrow = useNarrow();
+  const [open, setOpen] = useState(defaultOpen);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const border = '1px solid hsl(217 33% 18%)';
   const inputStyle: React.CSSProperties = {
     background: 'hsl(222 30% 14%)',
@@ -1303,8 +1345,42 @@ const displayOptions: MCQOption[] =
     : [];
 
 const displayText = cleanedQuestionText || question.text;
+
+  // Phones: a closed question is one tappable row (number, first words, type, marks, answer status)
+  if (narrow && !open) {
+    const hasAnswer =
+      question.type === 'MCQ' ? displayOptions.some(o => o.isCorrect)
+      : question.type === 'NUMERICAL' ? !!String(question.numeric?.answer ?? '').trim()
+      : null;
+    const summary = (displayText || '').replace(/\$[^$]*\$/g, ' [math] ').replace(/\s+/g, ' ').trim() || 'Empty question';
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        style={{
+          display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', cursor: 'pointer',
+          minHeight: '56px', background: 'hsl(222 41% 12%)', border, borderRadius: '8px', padding: '8px 12px', marginBottom: '8px', color: '#f1f5f9',
+        }}
+      >
+        <span style={{ fontSize: '11px', fontWeight: 700, color: '#60a5fa', background: 'rgba(59,130,246,0.1)', padding: '2px 8px', borderRadius: '5px', flexShrink: 0 }}>
+          Q{question.number}
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: '14px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary}</span>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+            {question.type.replace(/_/g, ' ')} · {question.marks} {question.marks === 1 ? 'mark' : 'marks'}
+            {hasAnswer !== null && (
+              <span style={{ color: hasAnswer ? '#34d399' : '#fbbf24', fontWeight: 600 }}> · {hasAnswer ? '✓ answer set' : '⚠ no answer'}</span>
+            )}
+          </span>
+        </span>
+        <span style={{ color: '#64748b', fontSize: '14px', flexShrink: 0 }}>▾</span>
+      </button>
+    );
+  }
+
   return (
-    <div style={{ background: 'hsl(222 41% 12%)', border, borderRadius: '8px', padding: '10px 12px', marginBottom: '8px' }}>
+    <div className="q-editor" style={{ background: 'hsl(222 41% 12%)', border, borderRadius: '8px', padding: '10px 12px', marginBottom: '8px' }}>
       {/* ── Q META ROW: wraps on mobile ── */}
       <div className="q-meta-row" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
         {/* Left: Q number + type + difficulty */}
@@ -1337,6 +1413,14 @@ const displayText = cleanedQuestionText || question.text;
         </div>
         {/* Right: marks + delete */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+          {narrow && (
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close question"
+              style={{ background: 'hsl(222 30% 14%)', border, color: '#94a3b8', borderRadius: '5px', padding: '4px 8px', cursor: 'pointer', fontSize: '13px' }}
+            >▴</button>
+          )}
           <input
             type="number"
             value={question.marks}
@@ -1346,7 +1430,7 @@ const displayText = cleanedQuestionText || question.text;
           />
           <span style={{ fontSize: '11px', color: '#64748b' }}>marks</span>
           <button
-            onClick={onDelete}
+            onClick={narrow ? () => setConfirmDelete(true) : onDelete}
             style={{
               background: 'rgba(239,68,68,0.1)', border: 'none', color: '#f87171',
               borderRadius: '5px', padding: '4px 8px', cursor: 'pointer', fontSize: '13px',
@@ -1354,6 +1438,14 @@ const displayText = cleanedQuestionText || question.text;
           >🗑</button>
         </div>
       </div>
+
+      {narrow && confirmDelete && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: '8px', padding: '8px 10px', marginBottom: '8px', fontSize: '13px', color: '#fecaca' }}>
+          <span style={{ flex: 1 }}>Delete Q{question.number}?</span>
+          <button type="button" onClick={() => setConfirmDelete(false)} style={{ minHeight: '36px', padding: '0 12px', borderRadius: '6px', border, background: 'hsl(222 30% 14%)', color: '#cbd5e1', fontSize: '13px', cursor: 'pointer' }}>Cancel</button>
+          <button type="button" onClick={onDelete} style={{ minHeight: '36px', padding: '0 12px', borderRadius: '6px', border: 'none', background: '#dc2626', color: '#fff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>Delete</button>
+        </div>
+      )}
 
       <textarea
         value={displayText}
@@ -1378,9 +1470,11 @@ const displayText = cleanedQuestionText || question.text;
       />
 
       {question.type === 'MATCH_FOLLOWING' && <MatchEditor question={question} onUpdate={onUpdate} />}
-      <EquationHelper question={question} />
-      <ImageAttachments question={question} options={displayOptions} onUpdate={onUpdate} />
-      <TableEditor question={question} onUpdate={onUpdate} />
+      <div className="q-attach-row">
+        <EquationHelper question={question} />
+        <ImageAttachments question={question} options={displayOptions} onUpdate={onUpdate} />
+        <TableEditor question={question} onUpdate={onUpdate} />
+      </div>
 
       {question.type === 'MCQ' && (
         <div style={{ marginTop: '10px' }}>

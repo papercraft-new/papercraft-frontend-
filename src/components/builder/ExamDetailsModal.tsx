@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { track } from '@/lib/track';
 
 const examSchema = z.object({
   institutionName: z.string().min(2, 'Required'),
@@ -62,6 +63,45 @@ const durations = [
   '4 Hours',
 ];
 
+/** Height of the screen that is really visible (it shrinks when the phone keyboard opens). */
+function useVisibleHeight() {
+  const [box, setBox] = useState<{ height: number; top: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const on = () => setBox({ height: Math.round(vv.height), top: Math.round(vv.offsetTop) });
+    on();
+    vv.addEventListener('resize', on);
+    vv.addEventListener('scroll', on);
+    return () => {
+      vv.removeEventListener('resize', on);
+      vv.removeEventListener('scroll', on);
+    };
+  }, []);
+  return box;
+}
+
+/** Tap-to-fill options under a text field. */
+function Chips({ options, value, onPick }: { options: string[]; value?: string; onPick: (v: string) => void }) {
+  return (
+    <div className="mt-2 flex gap-2 overflow-x-auto pb-1" style={{ WebkitOverflowScrolling: 'touch' }}>
+      {options.map(o => {
+        const on = (value || '').trim().toLowerCase() === o.toLowerCase();
+        return (
+          <button
+            key={o}
+            type="button"
+            onClick={() => onPick(o)}
+            className={`h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium ${on ? 'border-primary bg-primary/20 text-primary' : 'border-border text-muted-foreground'}`}
+          >
+            {o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return <p className="mt-1 text-xs text-destructive">{message}</p>;
@@ -84,6 +124,7 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
     control,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ExamFormData>({
     resolver: zodResolver(examSchema),
@@ -108,6 +149,10 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
     if (institute?.name) setValue('institutionName', institute.name, { shouldValidate: true });
   }, [institute?.name, setValue]);
 
+  const visibleHeight = useVisibleHeight();
+  const examTypeValue = watch('examType');
+  const durationValue = watch('duration');
+
   const onSubmit = (data: ExamFormData) => {
     const { instructionsText, ...rest } = data;
 
@@ -130,14 +175,18 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
         : [],
     });
 
+    track('details_saved');
     toast.success('Exam details saved!');
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 p-4">
-      <div className="mx-auto flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-xl">
-        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+    <div
+      className="fixed inset-x-0 z-50 bg-black/70 p-2 sm:p-4"
+      style={{ top: visibleHeight ? `${visibleHeight.top}px` : 0, height: visibleHeight ? `${visibleHeight.height}px` : '100%' }}
+    >
+      <div className="mx-auto flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-xl">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <h2 className="text-lg font-semibold text-foreground">Exam Details</h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -158,9 +207,14 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
         <form
           id="exam-form"
           onSubmit={handleSubmit(onSubmit)}
-          className="flex-1 overflow-y-auto px-6 py-5"
+          className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
+          onFocusCapture={e => {
+            // keep the field being typed in clear of the keyboard
+            const t = e.target as HTMLElement;
+            setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
+          }}
         >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
             <div className="md:col-span-2">
               <Label htmlFor="institutionName" className="mb-2 block text-sm font-medium">
                 Institution Name *
@@ -226,6 +280,7 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
                 placeholder="e.g. Mid-term, Final Examination"
                 className="h-11"
               />
+              <Chips options={examTypes} value={examTypeValue} onPick={v => setValue('examType', v, { shouldValidate: true })} />
               <FieldError message={errors.examType?.message} />
             </div>
 
@@ -252,12 +307,13 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
                 placeholder="e.g. 3 Hours"
                 className="h-11"
               />
+              <Chips options={durations} value={durationValue} onPick={v => setValue('duration', v, { shouldValidate: true })} />
               <FieldError message={errors.duration?.message} />
             </div>
 
             {/* BLANK ANSWER LINES */}
             <div className="md:col-span-2">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={writingSpace}
@@ -265,7 +321,7 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
                     setWritingSpace(e.target.checked);
                     setWritingSpaceTouched(true);
                   }}
-                  className="h-4 w-4 accent-primary"
+                  className="h-5 w-5 shrink-0 accent-primary"
                 />
                 Leave blank lines for written answers
                 <span className="text-xs font-normal text-muted-foreground">(after calculation-type questions)</span>
@@ -274,12 +330,12 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
 
             {/* OPTIONAL INSTRUCTIONS */}
             <div className="md:col-span-2">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={showInstructions}
                   onChange={(e) => setShowInstructions(e.target.checked)}
-                  className="h-4 w-4 accent-primary"
+                  className="h-5 w-5 shrink-0 accent-primary"
                 />
                 Add General Instructions on paper
                 <span className="text-xs font-normal text-muted-foreground">(optional)</span>
@@ -299,14 +355,14 @@ export function ExamDetailsModal({ onClose }: ExamDetailsModalProps) {
           </div>
         </form>
 
-        <div className="flex justify-end gap-3 border-t border-border bg-background px-6 py-4">
-          <Button type="button" variant="outline" onClick={onClose} className="h-10 px-5">
+        <div className="flex shrink-0 justify-end gap-3 border-t border-border bg-background px-4 py-3 sm:px-6 sm:py-4">
+          <Button type="button" variant="outline" onClick={onClose} className="h-11 px-5">
             Cancel
           </Button>
           <Button
             type="submit"
             form="exam-form"
-            className="h-10 px-5 btn-gradient"
+            className="h-11 flex-1 px-5 btn-gradient sm:flex-none"
             disabled={isSubmitting}
           >
             Save Details

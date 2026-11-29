@@ -29,6 +29,7 @@ type Data = {
   funnel: Stage[];
   segments: { neverCreated: Segment; createdNotExported: Segment; exportedOnce: Segment; repeatNotPaid: Segment };
   active: { last7Days: number; last30Days: number; loggedInLast30Days: number; users: UserRow[] };
+  journey: { since: string | null; steps: { key: string; label: string; users: number }[] };
   weeklyCohorts: { weekStart: string; signups: number; createdPaper: number; exported: number }[];
   signals: {
     medianHoursToFirstPaper: number | null;
@@ -246,6 +247,35 @@ export default function EngagementTab() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div style={panel}>
+        <div style={h2}>Inside the paper-making journey</div>
+        <div style={sub}>
+          How many different teachers reached each step.{' '}
+          {d.journey.since ? `Counting since ${new Date(d.journey.since).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}; earlier activity is not included.` : 'No data yet. It starts filling as teachers work.'}
+        </div>
+        <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {d.journey.steps.map((s, i) => {
+            const top = Math.max(1, d.journey.steps[0].users);
+            const prev = i > 0 ? d.journey.steps[i - 1].users : s.users;
+            const lost = i > 0 ? Math.max(prev - s.users, 0) : 0;
+            return (
+              <div key={s.key}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginBottom: 4 }}>
+                  <span style={{ color: '#e2e8f0', fontWeight: 600 }}>{s.label}</span>
+                  <span style={{ color: '#94a3b8' }}>
+                    {s.users}
+                    {lost > 0 && <span style={{ color: '#f87171' }}> · −{lost} stopped before this</span>}
+                  </span>
+                </div>
+                <div style={{ height: 8, background: 'rgba(255,255,255,0.06)', borderRadius: 6, overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.max((s.users / top) * 100, s.users ? 2 : 0)}%`, height: '100%', borderRadius: 6, background: '#60a5fa' }} />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
