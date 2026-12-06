@@ -22,7 +22,7 @@ const NAV_ITEMS = [
   { href: '/dashboard/admin', label: '🛡️ Admin Dashboard', section: 'Admin', adminOnly: true },
 ];
 
-const ADMIN_EMAIL = 'admin@papercraft.ai';
+const ADMIN_EMAILS = ['admin@papercraft.ai', 'papercraft271@gmail.com'];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -39,8 +39,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [token]);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isAdmin = user?.email === ADMIN_EMAIL && user?.role === 'ADMIN';
-
+ const isAdmin =
+  ADMIN_EMAILS.includes(user?.email?.toLowerCase() ?? '') &&
+  (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN');
  const [hydrated, setHydrated] = useState(false);
 
 useEffect(() => {
