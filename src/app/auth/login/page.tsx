@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import toast from 'react-hot-toast';
+import { GoogleButton } from '@/components/auth/GoogleButton';
 
 const loginSchema = z.object({
   email: z.string().email('Valid email required'),
@@ -45,10 +46,13 @@ function LoginPageContent() {
       toast.success(`Welcome back, ${user.name?.split(' ')[0] || 'there'}!`);
       router.push('/dashboard');
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Login failed. Please check your credentials.';
-      toast.error(msg);
+      const res = (err as { response?: { data?: { error?: string; code?: string; email?: string } } })?.response?.data;
+      // Not verified yet: the server just emailed a fresh code, so go straight to the code screen
+      if (res?.code === 'EMAIL_NOT_VERIFIED') {
+        router.push(`/auth/register?verify=${encodeURIComponent(res.email || data.email)}`);
+        return;
+      }
+      toast.error(res?.error || 'Login failed. Please check your credentials.');
     }
   };
 
@@ -80,6 +84,8 @@ function LoginPageContent() {
           )}
 
           <div className="flex items-center gap-3 mb-4"></div>
+
+          <GoogleButton />
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>

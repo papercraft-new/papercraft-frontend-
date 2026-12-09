@@ -35,6 +35,14 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
     const message = error.response?.data?.error || error.response?.data?.message;
 
+    // A wrong password or code is not an expired session: only treat 401 as "signed out" for signed-in calls
+    const url = error.config?.url || '';
+    const isSignInCall = /^\/(auth\/(login|register|google|forgot-password|reset-password)|otp\/)/.test(url);
+
+    if (status === 401 && isSignInCall) {
+      return Promise.reject(error);
+    }
+
     if (status === 401) {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('papercraft-auth');
@@ -77,8 +85,16 @@ export const authApi = {
   login: (data: { email: string; password: string }) =>
     apiClient.post('/auth/login', data),
 
-  googleLogin: (googleToken: string) =>
-    apiClient.post('/auth/google', { googleToken }),
+  googleLogin: (googleToken: string, ref?: string) =>
+    apiClient.post('/auth/google', { googleToken, ...(ref ? { ref } : {}) }),
+
+  verifyOtp: (email: string, otp: string) =>
+    apiClient.post('/otp/verify', { email, otp }),
+
+  resendOtp: (email: string) =>
+    apiClient.post('/otp/resend', { email }),
+
+  logoutAll: () => apiClient.post('/auth/logout-all'),
 
   forgotPassword: (email: string) =>
     apiClient.post('/auth/forgot-password', { email }),
@@ -144,6 +160,11 @@ export const imagesApi = {
 // ─────────────────────────────────────────
 // INSTITUTE PROFILE (name, address, board, logo shown on every paper)
 // ─────────────────────────────────────────
+
+export const usersApi = {
+  updateProfile: (data: { name?: string; currentPassword?: string; newPassword?: string }) =>
+    apiClient.patch('/users/profile', data),
+};
 
 export const instituteApi = {
   get: () => apiClient.get('/users/institution'),

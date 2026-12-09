@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   
   { href: '/dashboard/ai-assistant', label: '🤖 AI Assistant', section: 'AI Tools' },
   { href: '/dashboard/institute', label: '🏫 Institute Profile', section: 'Account' },
+  { href: '/dashboard/settings', label: '⚙️ Settings', section: 'Account' },
   { href: '/dashboard/referrals', label: '🎁 Refer & Earn', section: 'Account' },
   { href: '/dashboard/billing', label: '💳 Billing', section: 'Account' },
   { href: '/dashboard/admin', label: '🛡️ Admin Dashboard', section: 'Admin', adminOnly: true },
@@ -42,6 +43,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
  const isAdmin =
   ADMIN_EMAILS.includes(user?.email?.toLowerCase() ?? '') &&
   (user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN');
+
  const [hydrated, setHydrated] = useState(false);
 
 useEffect(() => {

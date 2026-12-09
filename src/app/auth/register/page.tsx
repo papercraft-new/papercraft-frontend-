@@ -1,5 +1,5 @@
 'use client';
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -14,9 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import toast from 'react-hot-toast';
-import axios from 'axios';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://papercraft-backend-ndim.onrender.com/api';
+import { GoogleButton } from '@/components/auth/GoogleButton';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -51,11 +49,11 @@ function RegisterPageInner() {
   const [showPass, setShowPass] = useState(false);
   const searchParams = useSearchParams();
   const refCode = searchParams.get('ref'); // captured once at page load, used at signup only
+  const verifyEmail = searchParams.get('verify'); // sent here from the login page to finish verifying
 
   // OTP step state
-  const [step, setStep] = useState<'register' | 'otp'>('register');
-  const [pendingUser, setPendingUser] = useState<{ user: any; token: string } | null>(null);
-  const [pendingEmail, setPendingEmail] = useState('');
+  const [step, setStep] = useState<'register' | 'otp'>(verifyEmail ? 'otp' : 'register');
+  const [pendingEmail, setPendingEmail] = useState(verifyEmail || '');
   const [otp, setOtp] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
@@ -93,6 +91,11 @@ function RegisterPageInner() {
     }, 1000);
   };
 
+  useEffect(() => {
+    if (verifyEmail) startResendTimer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onSubmit = async (data: RegisterForm) => {
     try {
       const res = await authApi.register({
@@ -102,16 +105,10 @@ function RegisterPageInner() {
         ...(refCode ? { ref: refCode } : {}),
       });
 
-      const { user, token } = res.data.data;
+      // The server emails ONE code and keeps these details aside; the account is only created after the code is entered
+      setPendingEmail(res.data?.data?.email || data.email);
 
-      // Store user+token for after OTP
-      setPendingUser({ user, token });
-      setPendingEmail(data.email);
-
-      // Send OTP
-      await axios.post(`${API_BASE}/otp/send`, { email: data.email });
-
-      toast.success('Check your email for the OTP!');
+      toast.success('Check your email for the code!');
       setStep('otp');
       startResendTimer();
     } catch (err: unknown) {
@@ -130,12 +127,11 @@ function RegisterPageInner() {
 
     setOtpLoading(true);
     try {
-      await axios.post(`${API_BASE}/otp/verify`, { email: pendingEmail, otp });
+      const res = await authApi.verifyOtp(pendingEmail, otp);
+      const { user, token } = res.data.data;
 
-      toast.success('Email verified! Welcome to Paptrix 🎉');
-      if (pendingUser) {
-        login(pendingUser.user, pendingUser.token);
-      }
+      toast.success('Email verified! Welcome to Paptrix');
+      login(user, token);
       router.push('/dashboard');
     } catch (err: unknown) {
       const msg =
@@ -150,11 +146,12 @@ function RegisterPageInner() {
   const handleResendOtp = async () => {
     setResendLoading(true);
     try {
-      await axios.post(`${API_BASE}/otp/resend`, { email: pendingEmail });
+      await authApi.resendOtp(pendingEmail);
       toast.success('New OTP sent to your email');
       startResendTimer();
-    } catch {
-      toast.error('Failed to resend OTP. Please try again.');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(msg || 'Failed to resend the code. Please try again.');
     } finally {
       setResendLoading(false);
     }
@@ -200,6 +197,8 @@ function RegisterPageInner() {
                   </div>
                 ))}
               </div>
+
+              <GoogleButton refCode={refCode} />
 
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 <div>
@@ -318,6 +317,8 @@ function RegisterPageInner() {
                   className="mt-1 text-center text-2xl font-bold tracking-[0.5em] h-14"
                   placeholder="000000"
                   maxLength={6}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                   autoFocus
