@@ -43,7 +43,15 @@ export function GoogleButton({ refCode }: { refCode?: string | null }) {
   const router = useRouter();
   const { login } = useAuthStore();
   const boxRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  // warm up the dashboard so the page after sign-in opens faster
+  useEffect(() => {
+    router.prefetch('/dashboard');
+  }, [router]);
 
   useEffect(() => {
     if (NOT_SET) return;
@@ -56,6 +64,7 @@ export function GoogleButton({ refCode }: { refCode?: string | null }) {
           client_id: CLIENT_ID,
           callback: async (resp: { credential?: string }) => {
             if (!resp.credential) return;
+            setBusy(true);
             try {
               const res = await authApi.googleLogin(resp.credential, refCode || undefined);
               const { user, token } = res.data.data;
@@ -64,17 +73,22 @@ export function GoogleButton({ refCode }: { refCode?: string | null }) {
               router.push('/dashboard');
             } catch (err: any) {
               toast.error(err?.response?.data?.error || 'Google sign-in failed. Please try again.');
+              setBusy(false);
             }
           },
         });
-        const width = Math.max(200, Math.min(400, boxRef.current.clientWidth || 320));
+        // size the button to the form above/below it (Google allows 200 to 400 px)
+        const width = Math.max(200, Math.min(400, wrapRef.current?.clientWidth || 320));
+        // Google's own white "Continue with Google" button: the standard, familiar look
         window.google.accounts.id.renderButton(boxRef.current, {
-          theme: 'filled_black',
+          theme: 'outline',
           size: 'large',
-          shape: 'pill',
+          shape: 'rectangular',
+          logo_alignment: 'left',
           text: 'continue_with',
           width,
         });
+        setReady(true);
         } catch {
           setFailed(true);
         }
@@ -98,11 +112,29 @@ export function GoogleButton({ refCode }: { refCode?: string | null }) {
     );
   }
   return (
-    <div>
-      <div ref={boxRef} className="flex min-h-[44px] w-full justify-center" />
-      <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+    <div ref={wrapRef}>
+      {/* opens the connection to Google early, so the button appears sooner */}
+      <link rel="preconnect" href="https://accounts.google.com" />
+      {busy && (
+        <div className="flex h-10 w-full items-center justify-center gap-2 rounded border border-border bg-card text-sm font-medium text-foreground">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          Signing you in...
+        </div>
+      )}
+      {!busy && !ready && (
+        <div className="flex h-10 w-full items-center justify-center rounded border border-border bg-card text-sm text-muted-foreground">
+          Loading Google sign-in...
+        </div>
+      )}
+      {/* always kept in the page so Google's button survives a failed attempt; just hidden while signing in */}
+      <div
+        ref={boxRef}
+        className="w-full justify-center"
+        style={{ display: busy || !ready ? 'none' : 'flex', minHeight: 40, colorScheme: 'light' }}
+      />
+      <div className="my-5 flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         <div className="h-px flex-1 bg-border" />
-        or use your email
+        or continue with email
         <div className="h-px flex-1 bg-border" />
       </div>
     </div>
